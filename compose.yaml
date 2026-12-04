@@ -1,0 +1,86 @@
+name: refapp
+
+# A small login-and-session demo: three backing services that stay warm, and an api, a
+# worker and a one-shot migration that run from the checkout.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: app
+      # A throwaway local value for this demo's own database, not a secret.
+      POSTGRES_PASSWORD: local-demo-only
+      POSTGRES_DB: app
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "app", "-d", "app"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  storage:
+    image: motoserver/moto:5.0.28
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/moto-api/', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    build: .
+    image: refapp-app:local
+    command: ["python", "migrate.py"]
+    environment: &appenv
+      DATABASE_HOST: postgres
+      DATABASE_USER: app
+      DATABASE_PASSWORD: local-demo-only
+      DATABASE_NAME: app
+      VALKEY_HOST: valkey
+      STORAGE_URL: http://storage:5000
+    volumes:
+      - ./:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      storage:
+        condition: service_healthy
+
+  api:
+    build: .
+    image: refapp-app:local
+    command: ["python", "api.py"]
+    environment: *appenv
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./:/app
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      valkey:
+        condition: service_healthy
+
+  worker:
+    build: .
+    image: refapp-app:local
+    command: ["python", "worker.py"]
+    environment: *appenv
+    volumes:
+      - ./:/app
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      valkey:
+        condition: service_healthy
+
+volumes:
+  pgdata: {}
