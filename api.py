@@ -3,7 +3,9 @@
 import hashlib
 import hmac
 import html
+import json
 import secrets
+import socket
 import urllib.parse
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -29,6 +31,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.healthz()
         if self.path == "/login":
             return self.send(200, LOGIN_PAGE)
+        if self.path == "/ids":
+            return self.ids()
         if self.path == "/":
             user = self.user()
             if user is None:
@@ -63,6 +67,30 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return self.send(503, "unhealthy")
         return self.send(200, "ok")
+
+    def ids(self):
+        """What identifies this copy of the stack: the database cluster, the key-value store's
+        process and where each answers. Nothing here is a secret."""
+        db = database()
+        identifier, address = db.run(
+            "SELECT system_identifier::text, host(inet_server_addr()) FROM pg_control_system()")[0]
+        db.close()
+        info = valkey("INFO", "server") or ""
+        run_id = next((line.split(":", 1)[1].strip() for line in info.splitlines()
+                       if line.startswith("run_id:")), "")
+        body = json.dumps({
+            "postgres_system_identifier": identifier,
+            "postgres_address": address,
+            "valkey_run_id": run_id,
+            "valkey_address": socket.gethostbyname("valkey"),
+            "api_hostname": socket.gethostname(),
+        })
+        data = body.encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
 
     def verify(self, name, password):
         db = database()
