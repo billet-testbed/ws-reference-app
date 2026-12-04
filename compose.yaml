@@ -59,8 +59,10 @@ services:
     image: refapp-app:local
     command: ["python", "api.py"]
     environment: *appenv
+    # ON THE GUEST'S OWN ADDRESS, where a workspace's preview reaches it; its namespace is what
+    # keeps it from anything else.
     ports:
-      - "127.0.0.1:3000:3000"
+      - "3000:3000"
     volumes:
       - ./:/app
     depends_on:
