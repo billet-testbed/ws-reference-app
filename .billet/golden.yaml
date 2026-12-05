@@ -5,12 +5,9 @@ compose:
 build:
   timeout: 30m
   egress:
-    - registry-1.docker.io
-    - auth.docker.io
-    - production.cloudflare.docker.com
-    - production.cloudfront.docker.com
     - pypi.org
     - files.pythonhosted.org
+  registries: [docker-hub]
 start:
   timeout: 10m
 services:
