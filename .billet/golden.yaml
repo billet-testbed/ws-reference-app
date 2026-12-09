@@ -1,4 +1,4 @@
 version: 1
 build:
-  warm_up: [sh, -c, "exit 3"]
+  warm_up: [sh, -c, "echo 'billet-e2e: this warm-up fails on purpose'; echo 'billet-e2e: and says so on its error stream' >&2; exit 3"]
   timeout: 5m
